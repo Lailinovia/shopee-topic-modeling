@@ -2,15 +2,26 @@ import re
 import numpy as np
 import pandas as pd
 import streamlit as st
+import matplotlib.pyplot as plt
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import NMF
 from Sastrawi.Stemmer.StemmerFactory import StemmerFactory
 from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFactory
 
+plt.rcParams.update({
+    "figure.dpi": 110,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.grid": True,
+    "grid.alpha": 0.25,
+    "axes.titleweight": "bold",
+})
+WARNA = ["#4575b4", "#d73027"]
+SINGKAT = {0: "Kendala Umum", 1: "Iklan Mengganggu"}
+
 DATA_FILE = "hasil_klaster_dan_topik (2).csv"
 K_NMF, TOP_N, RANDOM_STATE = 2, 10, 42
 
-# Cek urutan ini dengan kata kunci di tab Ringkasan (topik 0 = kendala umum, topik 1 = iklan)
 NAMA_TOPIK = {0: "Kendala Umum (akun, pembayaran, pengiriman, pesanan)",
               1: "Iklan Mengganggu / Memaksa"}
 
@@ -99,14 +110,60 @@ terms = np.array(tfidf.get_feature_names_out())
 tab1, tab2 = st.tabs(["Ringkasan Topik", "Coba Prediksi"])
 
 with tab1:
-    dist = df[df["topik"] >= 0]["topik"].value_counts().sort_index()
-    st.subheader("Distribusi topik")
-    st.bar_chart(pd.Series(dist.values, index=[NAMA_TOPIK[i] for i in dist.index]))
+    d = df[df["topik"] >= 0]
+    dist = d["topik"].value_counts().sort_index()
+    total = int(dist.sum())
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Total ulasan negatif", total)
+    m2.metric(SINGKAT[0], f"{int(dist.get(0, 0))} ({dist.get(0, 0) / total * 100:.1f}%)")
+    m3.metric(SINGKAT[1], f"{int(dist.get(1, 0))} ({dist.get(1, 0) / total * 100:.1f}%)")
+
+    kiri, kanan = st.columns(2)
+
+    with kiri:
+        fig, ax = plt.subplots(figsize=(6, 3.6))
+        label = [SINGKAT[i] for i in dist.index]
+        ax.barh(label[::-1], dist.values[::-1], color=[WARNA[i] for i in dist.index][::-1])
+        for i, v in enumerate(dist.values[::-1]):
+            ax.text(v + 8, i, f"{v} ({v / total * 100:.1f}%)", va="center")
+        ax.set_xlim(0, dist.max() * 1.3)
+        ax.set_xlabel("Jumlah ulasan")
+        ax.set_title("Distribusi topik permasalahan")
+        plt.tight_layout()
+        st.pyplot(fig)
+
+    with kanan:
+        silang = pd.crosstab(d["topik"], d["score"], normalize="index") * 100
+        silang.index = [SINGKAT[i] for i in silang.index]
+        fig, ax = plt.subplots(figsize=(6, 3.6))
+        silang.plot(kind="bar", stacked=True, ax=ax,
+                    color=["#d73027", "#fc8d59"][:silang.shape[1]])
+        ax.set_title("Komposisi rating per topik (%)")
+        ax.set_ylabel("%")
+        ax.set_xlabel("")
+        ax.tick_params(axis="x", rotation=0)
+        ax.legend(title="Rating")
+        plt.tight_layout()
+        st.pyplot(fig)
+
+    st.subheader("Kata kunci tiap topik")
+    kol = st.columns(K_NMF)
     for t in range(K_NMF):
-        kata = terms[nmf.components_[t].argsort()[::-1][:TOP_N]]
-        st.markdown(f"**Topik {t}: {NAMA_TOPIK[t]}** ({int(dist.get(t, 0))} ulasan)")
-        st.write("Kata kunci: " + ", ".join(kata))
-        st.dataframe(df[df["topik"] == t][["score", "content"]].head(5), use_container_width=True)
+        idx = nmf.components_[t].argsort()[::-1][:TOP_N]
+        with kol[t]:
+            fig, ax = plt.subplots(figsize=(5, 3.8))
+            ax.barh(terms[idx][::-1], nmf.components_[t][idx][::-1], color=WARNA[t])
+            ax.set_title(f"Topik {t}: {SINGKAT[t]} (n={int(dist.get(t, 0))})")
+            ax.set_xlabel("Bobot NMF")
+            plt.tight_layout()
+            st.pyplot(fig)
+
+    st.subheader("Contoh ulasan")
+    for t in range(K_NMF):
+        st.markdown(f"**Topik {t}: {NAMA_TOPIK[t]}**")
+        st.dataframe(d[d["topik"] == t][["score", "content"]].head(5),
+                     use_container_width=True)
 
 with tab2:
     teks = st.text_area("Tulis ulasan negatif:", placeholder="contoh: iklannya mengganggu banget")
