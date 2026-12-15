@@ -1,4 +1,5 @@
 import re
+from html import escape
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -127,13 +128,54 @@ def nama(c):
     return NAMA.get(c, f"Klaster {c}")
 
 
-def tampil(fig):
-    st.pyplot(fig)
+def tampil(fig, judul=None, keterangan=None):
+    with st.container(border=True):
+        if judul:
+            st.markdown(
+                f'<div class="chart-card-heading"><div><strong>{judul}</strong>'
+                f'<small>{keterangan or ""}</small></div>'
+                '<span>Colab Auto-Render</span></div>',
+                unsafe_allow_html=True,
+            )
+        st.pyplot(fig, width="stretch")
     plt.close(fig)
 
 
 # ============================== TAMPILAN ==============================
 st.set_page_config(page_title="Topic Modeling Shopee", page_icon="🛍️", layout="wide")
+
+st.html("""
+<script>
+(() => {
+  const doc = window.parent.document;
+  const repairFields = () => {
+    doc.querySelectorAll('input[autocomplete=""], textarea[autocomplete=""], select[autocomplete=""]').forEach((field) => {
+      field.setAttribute('autocomplete', 'off');
+    });
+
+    doc.querySelectorAll('label').forEach((label) => {
+      if (label.control) return;
+      let parent = label.parentElement;
+      for (let depth = 0; parent && depth < 8; depth += 1, parent = parent.parentElement) {
+        const field = parent.querySelector('input:not([type="hidden"]), textarea, select');
+        if (!field) continue;
+        if (!field.id) field.id = `accessible-field-${Math.random().toString(36).slice(2)}`;
+        label.htmlFor = field.id;
+        break;
+      }
+    });
+  };
+
+  repairFields();
+  new MutationObserver(repairFields).observe(doc.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['autocomplete']
+  });
+})();
+</script>
+""", unsafe_allow_javascript=True)
 
 st.markdown(f"""
 <style>
@@ -146,9 +188,118 @@ div[data-testid="stMetric"] {{background: #fff7f4; border: 1px solid #ffd9cc;
         padding: .8rem 1rem; border-radius: 12px;}}
 </style>
 <div class="hero">
-  <h1>🛍️ Topic Modeling Ulasan Negatif Shopee</h1>
+  <h1>Topic Modeling Ulasan Negatif Shopee</h1>
   <p>Klasterisasi K-Means + TF-IDF pada ulasan rating 1-2 di Google Play Store</p>
 </div>
+""", unsafe_allow_html=True)
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+:root { --brand:#c32608; --brand-bright:#ed4d2d; --ink:#35221e; --muted:#755f59;
+        --line:#efc0b5; --wash:#fff0ed; --page:#fff8f6; }
+.stApp, [data-testid="stAppViewContainer"] {background:var(--page);color:var(--ink);}
+[data-testid="stHeader"] {background:transparent;}
+.block-container {max-width:1200px;padding:24px 24px 48px;}
+body,body p,body h1,body h2,body h3,body h4,body h5,body h6,body label,body input,body textarea,
+body button,body [data-testid="stMetricValue"],body [data-testid="stMetricLabel"] {font-family:'Poppins',sans-serif;}
+[data-testid="stAppViewContainer"] *:not(svg):not(path):not([data-testid*="Icon"]):not([class*="material-symbols"]) {
+  font-family:'Poppins',sans-serif !important;
+}
+.hero {position:relative;box-sizing:border-box;min-height:88px;padding:16px 210px 16px 88px;
+  border-radius:20px;background:linear-gradient(110deg,#b92305,#df3818);color:#fff;
+  margin-bottom:22px;box-shadow:0 5px 10px rgba(100,35,20,.12);}
+.hero h1 {color:#fff;margin:0;font-size:20px;font-weight:700;line-height:1.3;}
+.hero h1:before {content:"";position:absolute;left:26px;top:50%;transform:translateY(-50%);
+  width:48px;height:48px;display:block;border-radius:15px;background-color:#fff;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23ed4d2d' d='M15 17v-3a9 9 0 0 1 18 0v3h4a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3V20a3 3 0 0 1 3-3zm4 0h10v-3a5 5 0 0 0-10 0z'/%3E%3Ctext x='24' y='34' text-anchor='middle' font-family='Arial,sans-serif' font-size='18' font-weight='700' fill='white'%3ES%3C/text%3E%3C/svg%3E");background-position:center;background-repeat:no-repeat;background-size:34px 34px;animation:shopeeLogoFloat 2.8s ease-in-out infinite;}
+@keyframes shopeeLogoFloat {0%,100% {transform:translateY(-50%) translateY(0);}50% {transform:translateY(-50%) translateY(-4px);}}
+.hero p {color:#fff;margin:3px 0 0;opacity:.94;font-size:12px;line-height:1.4;}
+.hero:after {content:"✓  Model siap digunakan";position:absolute;right:24px;top:50%;transform:translateY(-50%);
+  padding:8px 13px;background:#fff;color:var(--brand);border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}div[data-testid="stMetric"] {position:relative;box-sizing:border-box;min-height:102px;padding:18px 22px;
+  border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 2px 3px rgba(90,35,20,.04);}
+div[data-testid="stMetric"]:after {position:absolute;right:20px;top:18px;color:var(--brand-bright);font-size:15px;font-weight:700;}
+.stColumn:nth-child(1) div[data-testid="stMetric"]:after {content:"▣";}
+.stColumn:nth-child(2) div[data-testid="stMetric"]:after {content:"✣";}
+.stColumn:nth-child(3) div[data-testid="stMetric"]:after {content:"♧";}
+.stColumn:nth-child(4) div[data-testid="stMetric"]:after {content:"═";}
+div[data-testid="stMetricLabel"] p {color:#604842;font-size:12px;font-weight:600;}
+div[data-testid="stMetricValue"] {color:var(--ink);font-size:22px;font-weight:700;overflow:visible;}
+div[data-testid="stMetricValue"]>div {font-size:22px;white-space:nowrap;overflow:visible;text-overflow:clip;}
+.app-navbar {box-sizing:border-box;display:flex;align-items:center;gap:22px;width:100%;min-height:62px;
+  margin:4px 0 22px;padding:8px 18px 8px 16px;border:1px solid var(--line);border-radius:20px;background:var(--wash);}
+.app-brand {display:flex;align-items:center;gap:10px;flex:0 0 335px;min-width:0;color:var(--ink);}
+.app-logo {position:relative;display:block;width:40px;height:40px;flex:0 0 40px;overflow:hidden;border-radius:50%;background:var(--brand);color:white;}
+.app-logo:before {content:"";position:absolute;inset:0;background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHBhdGggZD0iTTQgNDhjMS04IDctMTIgMTUtMTRoMTBjOCAyIDE0IDYgMTUgMTQiIGZpbGw9IiMyOTI1MjIiLz48cGF0aCBkPSJtMTUgMzQgOSA1IDktNS0zIDE0SDE4eiIgZmlsbD0iI2Y0NzcyZSIvPjxwYXRoIGQ9Ik0xMiAxOEMxMiA4IDE3IDMgMjQgM3MxMyA1IDEzIDE1djVIMTJ6IiBmaWxsPSIjZjQ3NzJlIiBzdHJva2U9IiMzNTIyMWUiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0iTTEwIDE4YzctNCAyMS00IDI5IDBsLTIgNUgxMnoiIGZpbGw9IiMyOTI1MjIiIHN0cm9rZT0iIzM1MjIxZSIgc3Ryb2tlLXdpZHRoPSIxLjQiLz48cGF0aCBkPSJNMTQgMjJjMC02IDQtOSAxMC05czEwIDMgMTAgOXY3YzAgNi00IDEwLTEwIDEwcy0xMC00LTEwLTEweiIgZmlsbD0iI2ZmZDJhZCIgc3Ryb2tlPSIjMzUyMjFlIiBzdHJva2Utd2lkdGg9IjEuNCIvPjxwYXRoIGQ9Ik0xOCAyNXEyIDIgNCAwbTQgMHEyIDIgNCAwIiBmaWxsPSJub25lIiBzdHJva2U9IiMzNTIyMWUiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTkgMzFxNSAzIDEwIDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzM1MjIxZSIgc3Ryb2tlLXdpZHRoPSIxLjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xOSAzMnE1IDcgMTAgMHoiIGZpbGw9IiM1NDI1MWUiLz48cGF0aCBkPSJNMjEgMzRxMyAyIDYgMCIgZmlsbD0iI2Y0Nzc2OCIvPjxwYXRoIGQ9Im0yNyAzNSA1LTIgMTIgNXY5SDI5eiIgZmlsbD0iI2I5Nzc0MCIgc3Ryb2tlPSIjMzUyMjFlIiBzdHJva2Utd2lkdGg9IjEuMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Im0yOSAzNyA4IDN2NyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGM1MjJlIiBzdHJva2Utd2lkdGg9IjEiLz48L3N2Zz4=") center/36px 36px no-repeat;animation:courierBob 2.2s ease-in-out infinite;}
+@keyframes courierBob {0%,100% {transform:translateY(0);}50% {transform:translateY(-1px);}}
+.app-brand-copy {display:flex;flex-direction:column;line-height:1.25;}
+.app-brand-copy strong {font-size:14px;font-weight:600;}
+.app-brand-copy small {font-size:10px;font-weight:500;color:#684d46;}
+.app-nav-links {display:flex;align-items:center;gap:4px;margin-left:auto;min-width:0;}
+.app-nav-button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 11px;
+  white-space:nowrap;border:1px solid transparent;border-radius:12px;background:transparent;color:#493b37;
+  font:600 13px/1.2 'Poppins',sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease;}
+.app-nav-button svg {width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease;}
+.app-nav-button svg .solid {fill:currentColor;stroke:none;}
+.app-nav-button:hover {color:var(--brand);transform:translateY(-1px);}
+.app-nav-button:hover svg {transform:scale(1.12);}
+.app-nav-button.active {border-color:var(--line);background:#fff;color:var(--brand);
+  box-shadow:0 2px 4px rgba(110,40,20,.08);}
+.app-nav-button.active svg {animation:navIconFloat 2.4s ease-in-out infinite;}
+@keyframes navIconFloat {0%,100% {transform:translateY(0);}50% {transform:translateY(-2px);}}
+[data-testid="stTabs"] [role="tablist"] {display:none!important;}
+h1,h2,h3 {color:var(--ink);letter-spacing:-.02em;}
+h2 {font-size:20px !important;font-weight:650 !important;}
+[data-testid="stCaptionContainer"] {color:var(--muted);}
+[data-testid="stTextInput"] input,[data-testid="stTextArea"] textarea,
+[data-testid="stSelectbox"] [data-baseweb="select"]>div {border-color:var(--line);border-radius:12px;background:#fff;}
+[data-testid="stTextInput"] input:focus,[data-testid="stTextArea"] textarea:focus {
+  border-color:var(--brand-bright);box-shadow:0 0 0 1px var(--brand-bright);}
+div[data-testid="stButton"] button[kind="primary"] {background:var(--brand);border:1px solid var(--brand);
+  color:#fff;border-radius:12px;padding:10px 18px;font-weight:600;}
+div[data-testid="stButton"] button[kind="primary"]:hover {background:#a91e04;border-color:#a91e04;}
+div[data-testid="stButton"] {display:flex;justify-content:flex-end;margin-top:12px;padding-top:8px;
+  border-top:1px solid var(--line);}
+[data-testid="stDataFrame"] {border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;}
+[data-testid="stVerticalBlockBorderWrapper"] {border:1px solid var(--line);border-radius:16px;background:#fff;padding:14px;}
+.chart-card-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:2px 2px 0;color:var(--ink);}
+.chart-card-heading strong {display:block;font-size:14px;font-weight:600;line-height:1.4;}
+.chart-card-heading small {display:block;margin-top:3px;color:var(--muted);font-size:10px;line-height:1.45;}
+.chart-card-heading span {flex:0 0 auto;padding:4px 9px;border-radius:999px;background:#ffd9d1;color:#7b291b;font-size:9px;font-weight:600;}
+[data-testid="stExpander"] {margin-top:12px;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;}
+[data-testid="stExpander"] summary {display:flex!important;align-items:center!important;gap:12px;height:64px;min-height:64px;
+  box-sizing:border-box;padding:0 24px!important;color:var(--ink);font-family:'Poppins',sans-serif!important;
+  font-size:14px!important;font-weight:600!important;}
+[data-testid="stExpander"] summary [data-testid="stMarkdownContainer"] {display:flex;align-items:center;padding:0!important;}
+[data-testid="stExpander"] summary .material-symbols-rounded {display:inline-flex;align-items:center;justify-content:center;
+  font-size:18px!important;line-height:1;}
+[data-testid="stExpanderDetails"] [data-testid="stMarkdownContainer"] {padding:0 18px 10px;}
+.prediction-heading {display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;
+  padding-bottom:12px;border-bottom:1px solid var(--line);color:var(--ink);font-size:18px;font-weight:600;line-height:1.4;}
+.prediction-heading span {color:#16834a;font-size:18px;}
+[data-testid="stVerticalBlockBorderWrapper"]:has(.prediction-heading) {padding:22px 22px 30px!important;min-width:0;}
+[data-testid="stVerticalBlockBorderWrapper"]:has([data-testid="stTextArea"]) {padding:22px;}
+.prediction-result {margin:4px 0 16px;padding:18px 20px;border:1px solid #a8e6bf;border-radius:14px;
+  background:#dcfce7;color:#14532d;line-height:1.55;}
+.prediction-result span {display:block;margin-bottom:7px;font-size:12px;font-weight:600;}
+.prediction-result strong {font-size:20px;line-height:1.4;}
+.prediction-cleaned {margin:16px 0 18px;padding:18px 20px;border:1px solid var(--line);border-radius:14px;
+  background:#fff0ed;color:#5b4540;font-size:13px;line-height:1.6;overflow-wrap:anywhere;}
+.prediction-cleaned code {display:block;margin-top:7px;padding:0;background:transparent;color:var(--ink);
+  font-family:'Poppins',sans-serif;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;}
+.prediction-empty {min-height:156px;max-width:440px;margin:0 auto 18px;display:grid;place-items:center;
+  border:1px dashed var(--line);border-radius:14px;background:#fff4f1;color:var(--muted);
+  text-align:center;padding:24px;font-size:15px;line-height:1.6;}
+@media(max-width:760px) {
+  .block-container {padding:16px 16px 32px;}
+  .app-navbar {align-items:flex-start;flex-direction:column;gap:10px;padding:12px;}
+  .app-brand {flex-basis:auto;}
+  .app-nav-links {width:100%;overflow-x:auto;margin-left:0;}
+  .app-nav-button {padding:0 8px;font-size:11px;}
+  [data-testid="stTabs"] [role="tablist"] {overflow-x:auto;}
+}
+</style>
 """, unsafe_allow_html=True)
 
 df, tfidf, X, terms, ids, pusat, koord = muat()
@@ -167,8 +318,62 @@ m2.metric("Jumlah klaster", K)
 m3.metric("Topik spesifik terbanyak", nama(terbanyak_spesifik))
 m4.metric("Rata-rata kata/ulasan", f"{df['teks_stem'].str.split().str.len().mean():.1f}")
 
+st.html("""
+<nav class="app-navbar" id="shopee-navbar" aria-label="Navigasi Topic Modeling">
+  <div class="app-brand">
+    <span class="app-logo" aria-hidden="true"></span>
+    <span class="app-brand-copy"><strong>Shopee Analytics</strong><small>Topic Modeling</small></span>
+  </div>
+  <div class="app-nav-links" role="tablist" aria-label="Halaman analisis">
+    <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="0">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 19V10h4v9H4zm6 0V5h4v14h-4zm6 0v-7h4v7h-4z"/></svg>Ringkasan
+    </button>
+    <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="1">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="10" r="3"/><path d="M11 10h10v3h-3v3h-3v-3h-4"/></svg>Kata Kunci
+    </button>
+    <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="2">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="m8 7 7.5 0M7.5 8l3.5 7.5m5.5-6.5-3.5 7"/></svg>Sebaran &amp; Evaluasi
+    </button>
+    <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="3">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M4 20h7m-7-4h4"/></svg>Jelajahi Ulasan
+    </button>
+    <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="4">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6m-5 3h4m-2-19a7 7 0 0 0-4 12.75c.7.45 1 1.1 1 2.25h6c0-1.15.3-1.8 1-2.25A7 7 0 0 0 12 2z"/><path d="M12 6v3m-2-1 2 1 2-1"/></svg>Coba Prediksi
+    </button>
+  </div>
+</nav>
+<script>
+(() => {
+  const doc = window.document;
+  const nav = doc.getElementById('shopee-navbar');
+  if (!nav) return;
+  const links = Array.from(nav.querySelectorAll('[data-tab]'));
+  const syncTabs = () => {
+    const nativeTabs = Array.from(doc.querySelectorAll('[data-testid="stTabs"] [role="tablist"] [role="tab"]'));
+    if (nativeTabs.length !== links.length) return;
+    links.forEach((link, index) => {
+      const nativeTab = nativeTabs[index];
+      if (!link.dataset.bound) {
+        link.addEventListener('click', () => nativeTabs[index].click());
+        link.dataset.bound = 'true';
+      }
+      const active = nativeTab.getAttribute('aria-selected') === 'true';
+      link.classList.toggle('active', active);
+      if (link.getAttribute('aria-selected') !== String(active)) {
+        link.setAttribute('aria-selected', String(active));
+      }
+    });
+  };
+  syncTabs();
+  new MutationObserver(syncTabs).observe(doc.body, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected']
+  });
+})();
+</script>
+""", unsafe_allow_javascript=True)
+
 tab1, tab2, tab3, tab4, tab5 = st.tabs(
-    ["📊 Ringkasan", "🔑 Kata Kunci", "🗺️ Sebaran & Evaluasi", "🔎 Jelajahi Ulasan", "✍️ Coba Prediksi"])
+    ["Ringkasan", "Kata Kunci", "Sebaran & Evaluasi", "Jelajahi Ulasan", "Coba Prediksi"])
 
 # ---------------------------------------------------------------- TAB 1
 with tab1:
@@ -183,10 +388,10 @@ with tab1:
             ax.text(v + total * 0.01, i, f"{v} ({v / total * 100:.1f}%)", va="center", fontsize=9)
         ax.set_xlim(0, urut.max() * 1.28)
         ax.set_xlabel("Jumlah ulasan")
-        ax.set_title("Distribusi topik permasalahan")
+        
         ax.grid(axis="y", visible=False)
         plt.tight_layout()
-        tampil(fig)
+        tampil(fig, "Distribusi topik permasalahan", "Jumlah ulasan per klaster K-Means")
 
     with kanan:
         fig, ax = plt.subplots(figsize=(5, 3.8))
@@ -201,9 +406,9 @@ with tab1:
         ax.text(0, 0, f"{total}\nulasan", ha="center", va="center", fontsize=12, fontweight="bold")
         ax.legend(wedges, [nama(c) for c in urut2.index], loc="center left",
                   bbox_to_anchor=(0.95, 0.5), frameon=False, fontsize=8)
-        ax.set_title("Proporsi tiap topik")
+        
         plt.tight_layout()
-        tampil(fig)
+        tampil(fig, "Proporsi tiap topik", f"Persentase dari total {total} ulasan")
 
     kiri2, kanan2 = st.columns(2)
     with kiri2:
@@ -220,12 +425,12 @@ with tab1:
                             color="white", fontsize=9, fontweight="bold")
                 bawah += silang[r].values
         ax.set_ylabel("% ulasan")
-        ax.set_title("Komposisi rating per topik")
+        
         ax.tick_params(axis="x", rotation=20)
         ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.28))
         ax.grid(axis="x", visible=False)
         plt.tight_layout()
-        tampil(fig)
+        tampil(fig, "Komposisi rating per topik", "Perbandingan rating 1 dan rating 2 pada setiap klaster")
 
     with kanan2:
         panjang = df.assign(kata=df["content"].astype(str).str.split().str.len())
@@ -236,13 +441,13 @@ with tab1:
         for i, v in enumerate(rata.values):
             ax.text(i, v + 0.3, f"{v:.1f}", ha="center", fontsize=9)
         ax.set_ylabel("Rata-rata jumlah kata")
-        ax.set_title("Panjang ulasan per topik")
+        
         ax.tick_params(axis="x", rotation=20)
         ax.grid(axis="x", visible=False)
         plt.tight_layout()
-        tampil(fig)
+        tampil(fig, "Panjang ulasan per topik", "Rata-rata jumlah kata pada tiap klaster")
 
-    with st.expander("ℹ️ Catatan interpretasi"):
+    with st.expander("Catatan interpretasi"):
         st.markdown(
             f"- Klaster **{nama(terbesar)}** memuat {ukuran[terbesar] / total * 100:.1f}% ulasan. "
             "Isinya campuran banyak keluhan pendek, jadi bukan satu topik yang spesifik.\n"
@@ -260,11 +465,10 @@ with tab2:
         with kolom[i % 3]:
             fig, ax = plt.subplots(figsize=(4.8, 3.8))
             ax.barh(terms[idx][::-1], pusat[i][idx][::-1], color=WARNA.get(c, ABU), height=0.7)
-            ax.set_title(f"{nama(c)} (n={ukuran[c]})", fontsize=10)
             ax.set_xlabel("Rata-rata TF-IDF")
             ax.grid(axis="y", visible=False)
             plt.tight_layout()
-            tampil(fig)
+            tampil(fig, nama(c), f"n={ukuran[c]} | Bobot rata-rata TF-IDF")
 
     st.subheader("Perbandingan kata antar klaster")
     kata_pop = sorted({terms[j] for c in ids for j in top_idx[c][:5]})
@@ -281,9 +485,8 @@ with tab2:
     for s in ax.spines.values():
         s.set_visible(False)
     fig.colorbar(im, ax=ax, label="Intensitas relatif", fraction=0.025, pad=0.02)
-    ax.set_title("Heatmap kata kunci utama per klaster")
     plt.tight_layout()
-    tampil(fig)
+    tampil(fig, "Perbandingan kata antar klaster", "Intensitas relatif kata kunci utama pada setiap klaster")
 
 # ---------------------------------------------------------------- TAB 3
 with tab3:
@@ -295,10 +498,9 @@ with tab3:
                    label=f"{nama(c)} ({m.sum()})", edgecolor="white", linewidth=0.3)
     ax.set_xlabel("Komponen 1")
     ax.set_ylabel("Komponen 2")
-    ax.set_title("Sebaran ulasan per klaster")
     ax.legend(markerscale=1.5, frameon=False, fontsize=9)
     plt.tight_layout()
-    tampil(fig)
+    tampil(fig, "Sebaran ulasan per klaster", "Proyeksi TruncatedSVD ke dua komponen utama")
     st.caption("Proyeksi 2D hanya ilustrasi. Tumpang tindih visual wajar pada data teks pendek.")
 
     st.subheader("Evaluasi jumlah klaster K-Means")
@@ -316,7 +518,7 @@ with tab3:
         ax.set_ylabel(ket, fontsize=8)
         ax.set_xticks(EVAL_KMEANS.index)
     plt.tight_layout()
-    tampil(fig)
+    tampil(fig, "Evaluasi jumlah klaster K-Means", "Perbandingan inertia, silhouette, Davies-Bouldin, dan koherensi NPMI")
     st.caption("Lingkaran hitam menandai K = 5 yang dipakai. Silhouette tertinggi ada di K = 5.")
 
     st.subheader("Perbandingan koherensi LSA, NMF, dan LDA")
@@ -327,13 +529,12 @@ with tab3:
     ax.set_xlabel("Jumlah topik")
     ax.set_ylabel("Koherensi NPMI")
     ax.set_xticks(COH.index)
-    ax.set_title("Perbandingan koherensi topik")
     ax.legend(frameon=False)
     plt.tight_layout()
-    tampil(fig)
+    tampil(fig, "Perbandingan koherensi LSA, NMF, dan LDA", "Koherensi topik untuk beberapa nilai K")
     st.caption("NMF mencapai koherensi tertinggi pada K = 2 (0,1738), diikuti LSA pada K = 3 dan LDA pada K = 2.")
 
-    with st.expander("ℹ️ Catatan kualitas klaster"):
+    with st.expander("Catatan kualitas klaster"):
         st.markdown(
             "Silhouette tertinggi hanya sekitar 0,044, artinya batas antar klaster tidak tegas. "
             "Ini lazim pada teks ulasan yang pendek dan beragam. Hasil sebaiknya dibaca sebagai "
@@ -342,9 +543,10 @@ with tab3:
 # ---------------------------------------------------------------- TAB 4
 with tab4:
     st.subheader("Jelajahi ulasan")
-    c1, c2 = st.columns([1, 2])
-    pilih = c1.selectbox("Topik", ["Semua"] + [f"{c} - {nama(c)}" for c in ids])
-    cari = c2.text_input("Cari kata dalam ulasan", placeholder="contoh: iklan, paylater, kurir")
+    with st.container(border=True):
+        c1, c2 = st.columns([1, 2])
+        pilih = c1.selectbox("Topik", ["Semua"] + [f"{c} - {nama(c)}" for c in ids])
+        cari = c2.text_input("Cari kata dalam ulasan", placeholder="contoh: iklan, paylater, kurir")
 
     hasil = df.copy()
     if pilih != "Semua":
@@ -354,41 +556,62 @@ with tab4:
 
     tampilan = hasil.assign(topik=hasil["klaster"].map(nama))[["score", "topik", "content"]]
     tampilan.columns = ["Rating", "Topik", "Ulasan"]
-    st.caption(f"{len(tampilan)} ulasan ditemukan")
-    st.dataframe(tampilan, hide_index=True, height=420)
+    with st.container(border=True):
+        st.caption(f"{len(tampilan)} ulasan ditemukan")
+        st.dataframe(tampilan, hide_index=True, height=420, width="stretch")
 
 # ---------------------------------------------------------------- TAB 5
 with tab5:
     st.subheader("Prediksi topik ulasan baru")
     st.caption("Ulasan dibersihkan seperti pada preprocessing, lalu dicocokkan ke pusat klaster terdekat (cosine similarity).")
-    contoh = st.selectbox("Contoh cepat", [
-        "(tulis sendiri)",
-        "iklannya mengganggu banget, muncul terus waktu buka aplikasi",
-        "pengiriman lama banget, paket belum sampai berhari-hari",
-        "harga di pencarian beda dengan harga saat checkout",
-        "tidak bisa login dan tidak bisa bayar pakai cod"])
-    teks = st.text_area("Tulis ulasan negatif:", value="" if contoh.startswith("(") else contoh, height=110)
+    kolom_input, kolom_hasil = st.columns([1.15, 0.85], gap="large")
+    with kolom_input:
+        with st.container(border=True):
+            contoh = st.selectbox("Contoh cepat", [
+                "(tulis sendiri)",
+                "iklannya mengganggu banget, muncul terus waktu buka aplikasi",
+                "pengiriman lama banget, paket belum sampai berhari-hari",
+                "harga di pencarian beda dengan harga saat checkout",
+                "tidak bisa login dan tidak bisa bayar pakai cod"])
+            teks = st.text_area("Tulis ulasan negatif:", value="" if contoh.startswith("(") else contoh, height=100)
+            tombol_prediksi = st.button("✦  Prediksi topik", type="primary")
 
-    if st.button("Prediksi topik", type="primary") and teks.strip():
-        bersih = preprocess(teks)
-        vec = tfidf.transform([bersih])
+    hasil_prediksi = None
+    teks_bersih = ""
+    skor_kemiripan = None
+    if tombol_prediksi and teks.strip():
+        teks_bersih = preprocess(teks)
+        vec = tfidf.transform([teks_bersih])
         if vec.nnz == 0:
             st.warning("Kata-kata di ulasan ini tidak dikenali model. Coba kalimat yang lebih lengkap.")
         else:
-            sim = cosine_similarity(vec, pusat)[0]
-            terbaik = ids[int(sim.argmax())]
-            st.success(f"Topik terdekat: **{nama(terbaik)}**")
-            st.caption(f"Teks setelah preprocessing: {bersih}")
+            skor_kemiripan = cosine_similarity(vec, pusat)[0]
+            hasil_prediksi = ids[int(skor_kemiripan.argmax())]
 
-            urut = np.argsort(sim)
-            fig, ax = plt.subplots(figsize=(7, 3.2))
-            ax.barh([nama(ids[i]) for i in urut], sim[urut],
-                    color=[WARNA.get(ids[i], ABU) if ids[i] == terbaik else "#d1d5db" for i in urut], height=0.6)
-            for j, i in enumerate(urut):
-                ax.text(sim[i] + 0.005, j, f"{sim[i]:.3f}", va="center", fontsize=9)
-            ax.set_xlim(0, max(sim.max() * 1.25, 0.1))
-            ax.set_xlabel("Kemiripan dengan pusat klaster")
-            ax.set_title("Skor kemiripan per topik")
-            ax.grid(axis="y", visible=False)
-            plt.tight_layout()
-            tampil(fig)
+    with kolom_hasil:
+        with st.container(border=True):
+            st.markdown("<div class='prediction-heading'>Hasil Prediksi Model <span>✓</span></div>",
+                        unsafe_allow_html=True)
+            if hasil_prediksi is None:
+                st.markdown("<div class='prediction-empty'>Hasil prediksi akan tampil di sini setelah ulasan diproses.</div>",
+                            unsafe_allow_html=True)
+            else:
+                st.markdown(
+                    f"<div class='prediction-result'><span>Topik terdekat</span><strong>{nama(hasil_prediksi)}</strong></div>",
+                    unsafe_allow_html=True)
+                st.markdown(
+                    f"<div class='prediction-cleaned'><b>Teks setelah preprocessing:</b><br><code>{escape(teks_bersih)}</code></div>",
+                    unsafe_allow_html=True)
+
+                urut = np.argsort(skor_kemiripan)
+                fig, ax = plt.subplots(figsize=(7, 3.2))
+                ax.barh([nama(ids[i]) for i in urut], skor_kemiripan[urut],
+                        color=[WARNA.get(ids[i], ABU) if ids[i] == hasil_prediksi else "#d1d5db" for i in urut], height=0.6)
+                for j, i in enumerate(urut):
+                    ax.text(skor_kemiripan[i] + 0.005, j, f"{skor_kemiripan[i]:.3f}", va="center", fontsize=9)
+                ax.set_xlim(0, max(skor_kemiripan.max() * 1.25, 0.1))
+                ax.set_xlabel("Kemiripan dengan pusat klaster")
+                ax.set_title("Skor kemiripan per topik")
+                ax.grid(axis="y", visible=False)
+                plt.tight_layout()
+                tampil(fig)
