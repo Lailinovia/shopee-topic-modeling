@@ -200,6 +200,20 @@ st.markdown("""
         --line:#efc0b5; --wash:#fff0ed; --page:#fff8f6; }
 .stApp, [data-testid="stAppViewContainer"] {background:var(--page);color:var(--ink);}
 [data-testid="stHeader"] {background:transparent;}
+.metrics-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:16px 0 18px;}
+.metric-card {box-sizing:border-box;height:142px;min-width:0;display:flex;flex-direction:column;padding:20px;
+  border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 2px 3px rgba(90,35,20,.04);}
+.metric-card-top {height:36px;flex:0 0 36px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
+.metric-card-label {padding-top:13px;color:#604842;font-size:11px;font-weight:600;line-height:1.3;}
+.metric-card-icon {width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:12px;background:#fff0ed;color:var(--brand-bright);}
+.metric-card-icon svg {width:16px;height:16px;fill:currentColor;stroke:currentColor;stroke-width:1.8;}
+.metric-card-main {flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transform:translateY(7px);text-align:center;}
+.metric-card-value {max-width:100%;color:var(--ink);font-size:22px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;}
+.metric-card-caption {max-width:100%;color:var(--muted);font-size:10px;font-weight:400;line-height:1.35;text-align:center;overflow-wrap:anywhere;}
+@media(max-width:900px) {.metrics-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:520px) {.metrics-grid {grid-template-columns:1fr;gap:10px;}.metric-card {height:132px;}}
+
 .block-container {max-width:1200px;padding:24px 24px 48px;}
 body,body p,body h1,body h2,body h3,body h4,body h5,body h6,body label,body input,body textarea,
 body button,body [data-testid="stMetricValue"],body [data-testid="stMetricLabel"] {font-family:'Poppins',sans-serif;}
@@ -216,17 +230,7 @@ body button,body [data-testid="stMetricValue"],body [data-testid="stMetricLabel"
 @keyframes shopeeLogoFloat {0%,100% {transform:translateY(-50%) translateY(0);}50% {transform:translateY(-50%) translateY(-4px);}}
 .hero p {color:#fff;margin:3px 0 0;opacity:.94;font-size:12px;line-height:1.4;}
 .hero:after {content:"✓  Model siap digunakan";position:absolute;right:24px;top:50%;transform:translateY(-50%);
-  padding:8px 13px;background:#fff;color:var(--brand);border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}div[data-testid="stMetric"] {position:relative;box-sizing:border-box;min-height:102px;padding:18px 22px;
-  border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 2px 3px rgba(90,35,20,.04);}
-div[data-testid="stMetric"]:after {position:absolute;right:20px;top:18px;color:var(--brand-bright);font-size:15px;font-weight:700;}
-.stColumn:nth-child(1) div[data-testid="stMetric"]:after {content:"▣";}
-.stColumn:nth-child(2) div[data-testid="stMetric"]:after {content:"✣";}
-.stColumn:nth-child(3) div[data-testid="stMetric"]:after {content:"♧";}
-.stColumn:nth-child(4) div[data-testid="stMetric"]:after {content:"═";}
-div[data-testid="stMetricLabel"] p {color:#604842;font-size:12px;font-weight:600;}
-div[data-testid="stMetricValue"] {color:var(--ink);font-size:22px;font-weight:700;overflow:visible;}
-div[data-testid="stMetricValue"]>div {font-size:22px;white-space:nowrap;overflow:visible;text-overflow:clip;}
-.app-navbar {box-sizing:border-box;display:flex;align-items:center;gap:22px;width:100%;min-height:62px;
+  padding:8px 13px;background:#fff;color:var(--brand);border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}.app-navbar {box-sizing:border-box;display:flex;align-items:center;gap:22px;width:100%;min-height:62px;
   margin:4px 0 22px;padding:8px 18px 8px 16px;border:1px solid var(--line);border-radius:20px;background:var(--wash);}
 .app-brand {display:flex;align-items:center;gap:10px;flex:0 0 335px;min-width:0;color:var(--ink);}
 .app-logo {position:relative;display:block;width:40px;height:40px;flex:0 0 40px;overflow:hidden;border-radius:50%;background:var(--brand);color:white;}
@@ -312,11 +316,28 @@ terbesar = ukuran.idxmax()
 spesifik = ukuran.drop(index=[c for c in ids if nama(c) == "Keluhan Beragam"], errors="ignore")
 terbanyak_spesifik = spesifik.idxmax() if len(spesifik) else terbesar
 
-m1, m2, m3, m4 = st.columns(4)
-m1.metric("Ulasan negatif", f"{total:,}")
-m2.metric("Jumlah klaster", K)
-m3.metric("Topik spesifik terbanyak", nama(terbanyak_spesifik))
-m4.metric("Rata-rata kata/ulasan", f"{df['teks_stem'].str.split().str.len().mean():.1f}")
+caption_topik = int(ukuran[terbanyak_spesifik])
+persen_topik = caption_topik / total * 100
+metrics = [
+    ("Ulasan negatif", f"{total:,}", "Rating 1-2 Google Play Store",
+     '<path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="m12 8 .9 1.8 2 .3-1.45 1.4.34 2-1.79-.95-1.79.95.34-2-1.45-1.4 2-.3z" fill="white" stroke="white"/>'),
+    ("Jumlah klaster", str(K), "Klaster K-Means + TF-IDF",
+     '<circle cx="12" cy="12" r="2.2"/><circle cx="5" cy="8" r="1.5"/><circle cx="19" cy="8" r="1.5"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/><path d="m7 9 3 2m7-2-3 2m-6 7 3-3m6 3-3-3M12 5v4"/>'),
+    ("Topik spesifik terbanyak", nama(terbanyak_spesifik), f"{caption_topik} ulasan ({persen_topik:.1f}%)",
+     '<path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M15 9q4 3 0 6m2-9q7 6 0 12" fill="none" stroke="currentColor" stroke-linecap="round"/>'),
+    ("Rata-rata kata/ulasan", f"{df['teks_stem'].str.split().str.len().mean():.1f}", "Kata per ulasan bersih",
+     '<path d="M5 8h14v2H5zm0 6h9v2H5z"/>'),
+]
+card_html = []
+for label, value, caption, icon in metrics:
+    card_html.append(
+        f'<article class="metric-card"><div class="metric-card-top">'
+        f'<span class="metric-card-label">{escape(label)}</span>'
+        f'<span class="metric-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24">{icon}</svg></span>'
+        f'</div><div class="metric-card-main"><strong class="metric-card-value">{escape(value)}</strong>'
+        f'<span class="metric-card-caption">{escape(caption)}</span></div></article>'
+    )
+st.markdown('<div class="metrics-grid">' + ''.join(card_html) + '</div>', unsafe_allow_html=True)
 
 st.html("""
 <nav class="app-navbar" id="shopee-navbar" aria-label="Navigasi Topic Modeling">
