@@ -1,4 +1,5 @@
 import re
+import os
 from html import escape
 import numpy as np
 import pandas as pd
@@ -12,12 +13,13 @@ from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFacto
 
 # ============================== KONFIGURASI ==============================
 DATA_FILE = "hasil_klaster_dan_topik (2).csv"
+LEGACY_DATA_FILE = "hasil_klaster_dan_topik.csv"
 TOP_N, RANDOM_STATE = 10, 42
 
 # Nama topik disusun dari kata kunci tiap klaster (lihat tab "Kata Kunci" untuk verifikasi)
-NAMA = {0: "Harga Checkout Tidak Sesuai",
-        1: "Keluhan Beragam",
-        2: "Iklan Mengganggu",
+NAMA = {0: "Keluhan Beragam",
+        1: "Iklan Mengganggu",
+        2: "Iklan Memaksa",
         3: "Gagal Akses & Pembayaran",
         4: "Pengiriman Lambat"}
 WARNA = {0: "#EE4D2D", 1: "#7f8c9b", 2: "#f4a261", 3: "#2a9d8f", 4: "#4575b4"}
@@ -27,15 +29,15 @@ ORANYE, ABU = "#EE4D2D", "#6b7280"
 K_RANGE = list(range(2, 11))
 EVAL_KMEANS = pd.DataFrame({
     "K": K_RANGE,
-    "Inertia": [854.3264, 841.8208, 832.7527, 825.9627, 818.8173, 814.9102, 809.3196, 804.7817, 799.7489],
-    "Silhouette": [0.0374, 0.0343, 0.0407, 0.0438, 0.0372, 0.0382, 0.0384, 0.0406, 0.0388],
-    "Davies-Bouldin": [5.0482, 5.2898, 6.0348, 5.3888, 5.5019, 5.6449, 5.9159, 5.2810, 5.3455],
-    "Koherensi NPMI": [0.1305, 0.0805, 0.0804, 0.0694, 0.0755, 0.0600, 0.0754, 0.0647, -0.0096],
+    "Inertia": [854.3490, 841.8239, 832.6681, 825.1873, 821.6070, 813.2634, 809.4809, 805.9829, 799.9315],
+    "Silhouette": [0.0374, 0.0342, 0.0400, 0.0324, 0.0342, 0.0342, 0.0396, 0.0390, 0.0422],
+    "Davies-Bouldin": [5.0484, 5.2611, 5.5327, 5.0854, 6.2821, 5.2225, 5.7559, 5.5163, 5.2703],
+    "Koherensi NPMI": [0.1308, 0.0552, 0.0655, 0.0497, 0.1100, 0.0487, 0.0927, 0.0882, 0.1073],
 }).set_index("K")
 COH = pd.DataFrame({
-    "LSA": [0.1248, 0.1469, 0.0356, 0.0013, 0.0009, -0.0050, -0.0156, 0.0018, -0.0698],
-    "NMF": [0.1738, 0.0958, 0.1146, 0.0589, 0.0678, 0.0763, 0.0597, 0.0242, 0.0352],
-    "LDA": [0.1066, 0.0772, 0.1022, 0.0838, 0.0709, 0.0849, 0.0969, 0.0646, 0.0805],
+    "LSA": [0.1249, 0.1470, 0.0393, 0.0001, -0.0016, 0.0065, -0.0021, -0.0485, -0.0475],
+    "NMF": [0.1738, 0.0959, 0.1154, 0.0595, 0.0678, 0.0780, 0.0596, 0.0242, 0.0351],
+    "LDA": [0.1131, 0.1064, 0.0925, 0.0901, 0.0928, 0.0889, 0.0342, 0.0870, 0.0232],
 }, index=K_RANGE)
 
 plt.rcParams.update({
@@ -111,7 +113,8 @@ def preprocess(teks):
 # ============================== DATA & MODEL ==============================
 @st.cache_resource
 def muat():
-    df = pd.read_csv(DATA_FILE)
+    file_data = DATA_FILE if os.path.exists(DATA_FILE) else LEGACY_DATA_FILE
+    df = pd.read_csv(file_data)
     df = df[df["score"].isin([1, 2])].dropna(subset=["teks_stem", "klaster"]).reset_index(drop=True)
     df["klaster"] = df["klaster"].astype(int)
     df["teks_stem"] = df["teks_stem"].astype(str)
@@ -122,6 +125,19 @@ def muat():
     pusat = np.vstack([np.asarray(X[(df["klaster"] == c).values].mean(axis=0)).ravel() for c in ids])
     koord = TruncatedSVD(n_components=2, random_state=RANDOM_STATE).fit_transform(X)
     return df, tfidf, X, terms, ids, pusat, koord
+
+
+@st.cache_data
+def muat_eda():
+    raw = pd.read_csv("FP-DM-B-10-DATASET.csv")
+    raw["at"] = pd.to_datetime(raw["at"])
+    raw["jumlah_kata"] = raw["content"].astype(str).str.split().str.len()
+    teks_bersih = raw["content"].astype(str).map(bersihkan_teks)
+    raw["teks_bersih"] = teks_bersih.map(
+        lambda teks: " ".join(SLANG.get(kata, kata) for kata in teks.split()))
+    raw["jumlah_kata_bersih"] = raw["teks_bersih"].str.split().str.len()
+    prep = pd.read_csv("ulasan_shopee_preprocessed.csv")
+    return raw, prep
 
 
 def nama(c):
@@ -139,6 +155,19 @@ def tampil(fig, judul=None, keterangan=None):
             )
         st.pyplot(fig, width="stretch")
     plt.close(fig)
+
+
+def tampilkan_kartu_metrik(metrics):
+    cards = []
+    for label, value, caption, icon in metrics:
+        cards.append(
+            f'<article class="metric-card"><div class="metric-card-top">'
+            f'<span class="metric-card-label">{escape(str(label))}</span>'
+            f'<span class="metric-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24">{icon}</svg></span>'
+            f'</div><div class="metric-card-main"><strong class="metric-card-value">{escape(str(value))}</strong>'
+            f'<span class="metric-card-caption">{escape(str(caption))}</span></div></article>'
+        )
+    st.markdown('<div class="metrics-grid">' + ''.join(cards) + '</div>', unsafe_allow_html=True)
 
 
 # ============================== TAMPILAN ==============================
@@ -230,16 +259,16 @@ body button,body [data-testid="stMetricValue"],body [data-testid="stMetricLabel"
 @keyframes shopeeLogoFloat {0%,100% {transform:translateY(-50%) translateY(0);}50% {transform:translateY(-50%) translateY(-4px);}}
 .hero p {color:#fff;margin:3px 0 0;opacity:.94;font-size:12px;line-height:1.4;}
 .hero:after {content:"✓  Model siap digunakan";position:absolute;right:24px;top:50%;transform:translateY(-50%);
-  padding:8px 13px;background:#fff;color:var(--brand);border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}.app-navbar {box-sizing:border-box;display:flex;align-items:center;gap:22px;width:100%;min-height:62px;
+  padding:8px 13px;background:#fff;color:var(--brand);border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}.app-navbar {box-sizing:border-box;display:flex;align-items:center;gap:16px;width:100%;min-height:62px;
   margin:4px 0 22px;padding:8px 18px 8px 16px;border:1px solid var(--line);border-radius:20px;background:var(--wash);}
-.app-brand {display:flex;align-items:center;gap:10px;flex:0 0 335px;min-width:0;color:var(--ink);}
+.app-brand {display:flex;align-items:center;gap:10px;flex:0 0 235px;min-width:0;color:var(--ink);}
 .app-logo {position:relative;display:block;width:40px;height:40px;flex:0 0 40px;overflow:hidden;border-radius:50%;background:var(--brand);color:white;}
 .app-logo:before {content:"";position:absolute;inset:0;background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHBhdGggZD0iTTQgNDhjMS04IDctMTIgMTUtMTRoMTBjOCAyIDE0IDYgMTUgMTQiIGZpbGw9IiMyOTI1MjIiLz48cGF0aCBkPSJtMTUgMzQgOSA1IDktNS0zIDE0SDE4eiIgZmlsbD0iI2Y0NzcyZSIvPjxwYXRoIGQ9Ik0xMiAxOEMxMiA4IDE3IDMgMjQgM3MxMyA1IDEzIDE1djVIMTJ6IiBmaWxsPSIjZjQ3NzJlIiBzdHJva2U9IiMzNTIyMWUiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0iTTEwIDE4YzctNCAyMS00IDI5IDBsLTIgNUgxMnoiIGZpbGw9IiMyOTI1MjIiIHN0cm9rZT0iIzM1MjIxZSIgc3Ryb2tlLXdpZHRoPSIxLjQiLz48cGF0aCBkPSJNMTQgMjJjMC02IDQtOSAxMC05czEwIDMgMTAgOXY3YzAgNi00IDEwLTEwIDEwcy0xMC00LTEwLTEweiIgZmlsbD0iI2ZmZDJhZCIgc3Ryb2tlPSIjMzUyMjFlIiBzdHJva2Utd2lkdGg9IjEuNCIvPjxwYXRoIGQ9Ik0xOCAyNXEyIDIgNCAwbTQgMHEyIDIgNCAwIiBmaWxsPSJub25lIiBzdHJva2U9IiMzNTIyMWUiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTkgMzFxNSAzIDEwIDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzM1MjIxZSIgc3Ryb2tlLXdpZHRoPSIxLjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xOSAzMnE1IDcgMTAgMHoiIGZpbGw9IiM1NDI1MWUiLz48cGF0aCBkPSJNMjEgMzRxMyAyIDYgMCIgZmlsbD0iI2Y0Nzc2OCIvPjxwYXRoIGQ9Im0yNyAzNSA1LTIgMTIgNXY5SDI5eiIgZmlsbD0iI2I5Nzc0MCIgc3Ryb2tlPSIjMzUyMjFlIiBzdHJva2Utd2lkdGg9IjEuMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Im0yOSAzNyA4IDN2NyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGM1MjJlIiBzdHJva2Utd2lkdGg9IjEiLz48L3N2Zz4=") center/36px 36px no-repeat;animation:courierBob 2.2s ease-in-out infinite;}
 @keyframes courierBob {0%,100% {transform:translateY(0);}50% {transform:translateY(-1px);}}
 .app-brand-copy {display:flex;flex-direction:column;line-height:1.25;}
 .app-brand-copy strong {font-size:14px;font-weight:600;}
 .app-brand-copy small {font-size:10px;font-weight:500;color:#684d46;}
-.app-nav-links {display:flex;align-items:center;gap:4px;margin-left:auto;min-width:0;}
+.app-nav-links {display:flex;align-items:center;gap:4px;margin-left:0;min-width:0;}
 .app-nav-button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 11px;
   white-space:nowrap;border:1px solid transparent;border-radius:12px;background:transparent;color:#493b37;
   font:600 13px/1.2 'Poppins',sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease;}
@@ -307,6 +336,7 @@ div[data-testid="stButton"] {display:flex;justify-content:flex-end;margin-top:12
 """, unsafe_allow_html=True)
 
 df, tfidf, X, terms, ids, pusat, koord = muat()
+raw_ringkasan, _ = muat_eda()
 K = len(ids)
 total = len(df)
 ukuran = df["klaster"].value_counts().reindex(ids)
@@ -318,26 +348,18 @@ terbanyak_spesifik = spesifik.idxmax() if len(spesifik) else terbesar
 
 caption_topik = int(ukuran[terbanyak_spesifik])
 persen_topik = caption_topik / total * 100
-metrics = [
-    ("Ulasan negatif", f"{total:,}", "Rating 1-2 Google Play Store",
-     '<path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="m12 8 .9 1.8 2 .3-1.45 1.4.34 2-1.79-.95-1.79.95.34-2-1.45-1.4 2-.3z" fill="white" stroke="white"/>'),
-    ("Jumlah klaster", str(K), "Klaster K-Means + TF-IDF",
-     '<circle cx="12" cy="12" r="2.2"/><circle cx="5" cy="8" r="1.5"/><circle cx="19" cy="8" r="1.5"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/><path d="m7 9 3 2m7-2-3 2m-6 7 3-3m6 3-3-3M12 5v4"/>'),
-    ("Topik spesifik terbanyak", nama(terbanyak_spesifik), f"{caption_topik} ulasan ({persen_topik:.1f}%)",
-     '<path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M15 9q4 3 0 6m2-9q7 6 0 12" fill="none" stroke="currentColor" stroke-linecap="round"/>'),
-    ("Rata-rata kata/ulasan", f"{df['teks_stem'].str.split().str.len().mean():.1f}", "Kata per ulasan bersih",
-     '<path d="M5 8h14v2H5zm0 6h9v2H5z"/>'),
-]
-card_html = []
-for label, value, caption, icon in metrics:
-    card_html.append(
-        f'<article class="metric-card"><div class="metric-card-top">'
-        f'<span class="metric-card-label">{escape(label)}</span>'
-        f'<span class="metric-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24">{icon}</svg></span>'
-        f'</div><div class="metric-card-main"><strong class="metric-card-value">{escape(value)}</strong>'
-        f'<span class="metric-card-caption">{escape(caption)}</span></div></article>'
-    )
-st.markdown('<div class="metrics-grid">' + ''.join(card_html) + '</div>', unsafe_allow_html=True)
+ikon_ulasan = '<path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="m12 8 .9 1.8 2 .3-1.45 1.4.34 2-1.79-.95-1.79.95.34-2-1.45-1.4 2-.3z" fill="white" stroke="white"/>'
+ikon_klaster = '<circle cx="12" cy="12" r="2.2"/><circle cx="5" cy="8" r="1.5"/><circle cx="19" cy="8" r="1.5"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/><path d="m7 9 3 2m7-2-3 2m-6 7 3-3m6 3-3-3M12 5v4"/>'
+ikon_topik = '<path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M15 9q4 3 0 6m2-9q7 6 0 12" fill="none" stroke="currentColor" stroke-linecap="round"/>'
+ikon_rata = '<path d="M5 8h14v2H5zm0 6h9v2H5z"/>'
+tampilkan_kartu_metrik([
+    ("Ulasan negatif", f"{total:,}", "Rating 1-2 Google Play Store", ikon_ulasan),
+    ("Jumlah klaster", str(K), "Klaster K-Means + TF-IDF", ikon_klaster),
+    ("Topik spesifik terbanyak", nama(terbanyak_spesifik),
+     f"{caption_topik} ulasan ({persen_topik:.1f}%)", ikon_topik),
+    ("Rata-rata kata/ulasan", f"{raw_ringkasan['jumlah_kata'].mean():.1f}",
+     "Seluruh ulasan hasil scraping", ikon_rata),
+])
 
 st.html("""
 <nav class="app-navbar" id="shopee-navbar" aria-label="Navigasi Topic Modeling">
@@ -360,6 +382,9 @@ st.html("""
     </button>
     <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="4">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6m-5 3h4m-2-19a7 7 0 0 0-4 12.75c.7.45 1 1.1 1 2.25h6c0-1.15.3-1.8 1-2.25A7 7 0 0 0 12 2z"/><path d="M12 6v3m-2-1 2 1 2-1"/></svg>Coba Prediksi
+    </button>
+    <button class="app-nav-button" type="button" role="tab" aria-selected="false" data-tab="5">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9m5 7V5m5 11v-4"/></svg>EDA
     </button>
   </div>
 </nav>
@@ -393,8 +418,8 @@ st.html("""
 </script>
 """, unsafe_allow_javascript=True)
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
-    ["Ringkasan", "Kata Kunci", "Sebaran & Evaluasi", "Jelajahi Ulasan", "Coba Prediksi"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    ["Ringkasan", "Kata Kunci", "Sebaran & Evaluasi", "Jelajahi Ulasan", "Coba Prediksi", "EDA"])
 
 # ---------------------------------------------------------------- TAB 1
 with tab1:
@@ -540,7 +565,7 @@ with tab3:
         ax.set_xticks(EVAL_KMEANS.index)
     plt.tight_layout()
     tampil(fig, "Evaluasi jumlah klaster K-Means", "Perbandingan inertia, silhouette, Davies-Bouldin, dan koherensi NPMI")
-    st.caption("Lingkaran hitam menandai K = 5 yang dipakai. Silhouette tertinggi ada di K = 5.")
+    st.caption("Lingkaran hitam menandai K = 5 yang dipakai. Silhouette tertinggi ada di K = 10 (0,0422); K = 5 dipakai untuk interpretasi topik.")
 
     st.subheader("Perbandingan koherensi LSA, NMF, dan LDA")
     fig, ax = plt.subplots(figsize=(9, 4))
@@ -557,7 +582,7 @@ with tab3:
 
     with st.expander("Catatan kualitas klaster"):
         st.markdown(
-            "Silhouette tertinggi hanya sekitar 0,044, artinya batas antar klaster tidak tegas. "
+            "Silhouette tertinggi sekitar 0,042, artinya batas antar klaster tidak tegas. "
             "Ini lazim pada teks ulasan yang pendek dan beragam. Hasil sebaiknya dibaca sebagai "
             "pengelompokan tema keluhan, bukan pemisahan yang ketat.")
 
@@ -636,3 +661,121 @@ with tab5:
                 ax.grid(axis="y", visible=False)
                 plt.tight_layout()
                 tampil(fig)
+
+# ---------------------------------------------------------------- TAB 6 (EDA)
+with tab6:
+    raw, prep = muat_eda()
+    WR = {1: "#d73027", 2: "#fc8d59", 3: "#fee08b", 4: "#91cf60", 5: "#1a9850"}
+
+    st.subheader("Exploratory Data Analysis")
+    rentang_eda = (raw["at"].max() - raw["at"].min()).days + 1
+    tampilkan_kartu_metrik([
+        ("Ulasan hasil scraping", f"{len(raw):,}", "Seluruh review hasil scraping", ikon_ulasan),
+        ("Rentang waktu", f"{rentang_eda} hari", "Periode pengambilan data", ikon_klaster),
+        ("Rata-rata kata", f"{raw['jumlah_kata'].mean():.1f}", "Kata per ulasan mentah", ikon_topik),
+        ("Setelah preprocessing", f"{len(prep):,}", "Data siap untuk pemodelan", ikon_rata),
+    ])
+
+    a, b = st.columns(2)
+    with a:
+        dist = raw["score"].value_counts().sort_index()
+        fig, ax = plt.subplots(figsize=(6, 3.6))
+        bars = ax.bar(dist.index.astype(str), dist.values, color=[WR[int(i)] for i in dist.index])
+        for bar in bars:
+            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 8,
+                    int(bar.get_height()), ha="center")
+        ax.set_xlabel("Rating"); ax.set_ylabel("Jumlah ulasan")
+        ax.set_ylim(0, dist.max() * 1.15)
+        plt.tight_layout(); tampil(fig, "Distribusi rating (sampel berstrata)", "Jumlah ulasan untuk setiap rating")
+        st.caption("Tiap rating sama banyak karena sampel berstrata, bukan distribusi alami Play Store.")
+    with b:
+        harian = raw.groupby(raw["at"].dt.date).size()
+        harian.index = pd.to_datetime(harian.index)
+        fig, ax = plt.subplots(figsize=(6, 3.6))
+        ax.bar(harian.index, harian.values, color="#4575b4", width=0.8)
+        ax.set_ylabel("Jumlah ulasan")
+        fig.autofmt_xdate()
+        plt.tight_layout(); tampil(fig, "Jumlah ulasan per hari", "Volume ulasan berdasarkan tanggal scraping")
+
+    c, d = st.columns(2)
+    with c:
+        fig, ax = plt.subplots(figsize=(6, 3.6))
+        ax.hist(raw["jumlah_kata"].clip(upper=100), bins=40, color="#4575b4")
+        ax.set_xlabel("Jumlah kata (dipotong di 100)"); ax.set_ylabel("Jumlah ulasan")
+        plt.tight_layout(); tampil(fig, "Distribusi jumlah kata per ulasan", "Panjang ulasan; nilai di atas 100 ditampilkan sebagai 100")
+    with d:
+        kotak = [raw.loc[raw["score"] == r, "jumlah_kata"] for r in [1, 2, 3, 4, 5]]
+        fig, ax = plt.subplots(figsize=(6, 3.6))
+        bp = ax.boxplot(kotak, patch_artist=True, showfliers=False)
+        ax.set_xticklabels(["1", "2", "3", "4", "5"])
+        for patch, r in zip(bp["boxes"], [1, 2, 3, 4, 5]):
+            patch.set_facecolor(WR[r])
+        ax.set_xlabel("Rating"); ax.set_ylabel("Jumlah kata")
+        plt.tight_layout(); tampil(fig, "Panjang ulasan per rating", "Sebaran jumlah kata untuk masing-masing rating")
+
+    f, g = st.columns(2)
+    with f:
+        kosong = (raw.isnull().sum() / max(len(raw), 1) * 100).round(2)
+        kosong = kosong[kosong > 0].sort_values()
+        if len(kosong):
+            fig, ax = plt.subplots(figsize=(6, 2.6))
+            ax.barh(kosong.index, kosong.values, color="#e08214")
+            for i, v in enumerate(kosong.values):
+                ax.text(v + 0.5, i, f"{v:.1f}%", va="center")
+            ax.set_xlabel("Persentase baris kosong (%)")
+            plt.tight_layout(); tampil(fig, "Nilai kosong per kolom", "Persentase baris yang kosong")
+        else:
+            st.info("Tidak ada nilai kosong.")
+    with g:
+        teks = raw["content"].astype(str).str.lower().str.strip()
+        ringkas = pd.DataFrame({
+            "Temuan": ["Duplikat reviewId", "Duplikat isi ulasan", "Ulasan 1 kata", "Ulasan < 3 kata"],
+            "Jumlah": [int(raw["reviewId"].duplicated().sum()), int(teks.duplicated().sum()),
+                       int((raw["jumlah_kata"] <= 1).sum()), int((raw["jumlah_kata"] < 3).sum())]})
+        ringkas["Persen"] = (ringkas["Jumlah"] / max(len(raw), 1) * 100).round(2)
+        st.markdown("**Kualitas data**")
+        st.dataframe(ringkas, hide_index=True)
+
+    st.subheader("Hasil preprocessing")
+    h, i_ = st.columns(2)
+    with h:
+        cukup_panjang = raw.loc[raw["jumlah_kata_bersih"] >= 3].copy()
+        setelah_pendek = len(cukup_panjang)
+        setelah_duplikat = len(cukup_panjang.drop_duplicates(subset="teks_bersih"))
+        funnel = pd.DataFrame({
+            "tahap": ["Data awal (hasil scraping)", "Setelah hapus ulasan < 3 kata",
+                      "Setelah hapus duplikat", "Setelah filter akhir (>= 2 token)"],
+            "jumlah": [len(raw), setelah_pendek, setelah_duplikat, len(prep)]})
+        fig, ax = plt.subplots(figsize=(6, 3.4))
+        ax.barh(funnel["tahap"][::-1], funnel["jumlah"][::-1], color="#4575b4")
+        for j, v in enumerate(funnel["jumlah"][::-1]):
+            ax.text(v + max(len(raw) * 0.006, 1), j, str(v), va="center")
+        ax.set_xlim(0, len(raw) * 1.12)
+        plt.tight_layout(); tampil(fig, "Jumlah ulasan pada tiap tahap", "Perubahan jumlah data dari scraping ke hasil preprocessing")
+    with i_:
+        sebelum = raw["score"].value_counts().sort_index()
+        sesudah = prep["score"].value_counts().sort_index()
+        x = np.arange(len(sebelum)); w = 0.38
+        fig, ax = plt.subplots(figsize=(6, 3.4))
+        ax.bar(x - w / 2, sebelum.values, w, label="Sebelum", color="#bdbdbd")
+        ax.bar(x + w / 2, sesudah.reindex(sebelum.index, fill_value=0).values, w,
+               label="Sesudah", color="#4575b4")
+        ax.set_xticks(x); ax.set_xticklabels(sebelum.index)
+        ax.set_xlabel("Rating")
+        ax.legend(frameon=False)
+        plt.tight_layout(); tampil(fig, "Per rating: sebelum vs sesudah", "Jumlah ulasan pada setiap rating")
+
+    from collections import Counter
+    def top_kata(seri, n=12):
+        return Counter(w for t in seri.dropna().astype(str) for w in t.split()).most_common(n)
+    neg = top_kata(prep.loc[prep["score"] <= 2, "teks_stem"])
+    pos = top_kata(prep.loc[prep["score"] >= 4, "teks_stem"])
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+    for ax, hasil, judul, warna in [(axes[0], neg, "Ulasan negatif (rating 1-2)", "#d73027"),
+                                    (axes[1], pos, "Ulasan positif (rating 4-5)", "#1a9850")]:
+        if hasil:
+            kata, frek = zip(*hasil)
+            ax.barh(kata, frek, color=warna); ax.invert_yaxis()
+        ax.set_title(judul); ax.set_xlabel("Frekuensi")
+    plt.tight_layout(); tampil(fig, "Kata yang sering muncul", "Frekuensi kata pada ulasan negatif dan positif")
+
