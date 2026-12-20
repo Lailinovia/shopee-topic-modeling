@@ -12,16 +12,20 @@ from Sastrawi.Stemmer.StemmerFactory import StemmerFactory
 from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFactory
 
 # ============================== KONFIGURASI ==============================
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = "hasil_klaster_dan_topik (2).csv"
-LEGACY_DATA_FILE = "hasil_klaster_dan_topik.csv"
 TOP_N, RANDOM_STATE = 10, 42
+RAW_TOTAL = 2500
+RAW_MEAN_WORDS = 16.5688
+RAW_RATING_COUNTS = {rating: 500 for rating in range(1, 6)}
+FUNNEL_COUNTS = [2500, 1933, 1928, 1872]
 
 # Nama topik disusun dari kata kunci tiap klaster (lihat tab "Kata Kunci" untuk verifikasi)
-NAMA = {0: "Keluhan Beragam",
+NAMA = {0: "Iklan Memaksa",
         1: "Iklan Mengganggu",
-        2: "Iklan Memaksa",
-        3: "Gagal Akses & Pembayaran",
-        4: "Pengiriman Lambat"}
+        2: "Keluhan Beragam",
+        3: "Pengiriman Lambat",
+        4: "Gagal Akses & Pembayaran"}
 WARNA = {0: "#EE4D2D", 1: "#7f8c9b", 2: "#f4a261", 3: "#2a9d8f", 4: "#4575b4"}
 ORANYE, ABU = "#EE4D2D", "#6b7280"
 
@@ -29,15 +33,15 @@ ORANYE, ABU = "#EE4D2D", "#6b7280"
 K_RANGE = list(range(2, 11))
 EVAL_KMEANS = pd.DataFrame({
     "K": K_RANGE,
-    "Inertia": [854.3490, 841.8239, 832.6681, 825.1873, 821.6070, 813.2634, 809.4809, 805.9829, 799.9315],
-    "Silhouette": [0.0374, 0.0342, 0.0400, 0.0324, 0.0342, 0.0342, 0.0396, 0.0390, 0.0422],
-    "Davies-Bouldin": [5.0484, 5.2611, 5.5327, 5.0854, 6.2821, 5.2225, 5.7559, 5.5163, 5.2703],
-    "Koherensi NPMI": [0.1308, 0.0552, 0.0655, 0.0497, 0.1100, 0.0487, 0.0927, 0.0882, 0.1073],
+    "Inertia": [855.5982, 843.0708, 834.1858, 827.4551, 821.0899, 815.1554, 811.6123, 807.0100, 804.1723],
+    "Silhouette": [0.0370, 0.0334, 0.0406, 0.0311, 0.0309, 0.0365, 0.0354, 0.0401, 0.0406],
+    "Davies-Bouldin": [5.0554, 5.1642, 6.2355, 5.2590, 5.6073, 5.3547, 6.0100, 5.6515, 6.1098],
+    "Koherensi NPMI": [0.1320, 0.0632, 0.0910, 0.0478, 0.0861, 0.1095, 0.1031, 0.0663, 0.0644],
 }).set_index("K")
 COH = pd.DataFrame({
-    "LSA": [0.1249, 0.1470, 0.0393, 0.0001, -0.0016, 0.0065, -0.0021, -0.0485, -0.0475],
-    "NMF": [0.1738, 0.0959, 0.1154, 0.0595, 0.0678, 0.0780, 0.0596, 0.0242, 0.0351],
-    "LDA": [0.1131, 0.1064, 0.0925, 0.0901, 0.0928, 0.0889, 0.0342, 0.0870, 0.0232],
+    "LSA": [0.1283, 0.1175, 0.0298, -0.0451, -0.0167, -0.0110, -0.0463, -0.0351, -0.0543],
+    "NMF": [0.1752, 0.0841, 0.1150, 0.0578, 0.0849, 0.0740, 0.0564, 0.0213, 0.0108],
+    "LDA": [0.0551, 0.0900, 0.1146, 0.1256, 0.0905, 0.0890, 0.0844, 0.0803, 0.0874],
 }, index=K_RANGE)
 
 plt.rcParams.update({
@@ -113,8 +117,7 @@ def preprocess(teks):
 # ============================== DATA & MODEL ==============================
 @st.cache_resource
 def muat():
-    file_data = DATA_FILE if os.path.exists(DATA_FILE) else LEGACY_DATA_FILE
-    df = pd.read_csv(file_data)
+    df = pd.read_csv(os.path.join(BASE_DIR, DATA_FILE))
     df = df[df["score"].isin([1, 2])].dropna(subset=["teks_stem", "klaster"]).reset_index(drop=True)
     df["klaster"] = df["klaster"].astype(int)
     df["teks_stem"] = df["teks_stem"].astype(str)
@@ -129,15 +132,11 @@ def muat():
 
 @st.cache_data
 def muat_eda():
-    raw = pd.read_csv("FP-DM-B-10-DATASET.csv")
-    raw["at"] = pd.to_datetime(raw["at"])
-    raw["jumlah_kata"] = raw["content"].astype(str).str.split().str.len()
-    teks_bersih = raw["content"].astype(str).map(bersihkan_teks)
-    raw["teks_bersih"] = teks_bersih.map(
-        lambda teks: " ".join(SLANG.get(kata, kata) for kata in teks.split()))
-    raw["jumlah_kata_bersih"] = raw["teks_bersih"].str.split().str.len()
-    prep = pd.read_csv("ulasan_shopee_preprocessed.csv")
-    return raw, prep
+    prep = pd.read_csv(os.path.join(BASE_DIR, "ulasan_shopee_preprocessed.csv"))
+    prep["at"] = pd.to_datetime(prep["at"], errors="coerce")
+    prep["jumlah_kata"] = prep["content"].fillna("").astype(str).str.split().str.len()
+    prep["jumlah_token"] = pd.to_numeric(prep["jumlah_token"], errors="coerce").fillna(0).astype(int)
+    return prep
 
 
 def nama(c):
@@ -336,7 +335,7 @@ div[data-testid="stButton"] {display:flex;justify-content:flex-end;margin-top:12
 """, unsafe_allow_html=True)
 
 df, tfidf, X, terms, ids, pusat, koord = muat()
-raw_ringkasan, _ = muat_eda()
+prep_ringkasan = muat_eda()
 K = len(ids)
 total = len(df)
 ukuran = df["klaster"].value_counts().reindex(ids)
@@ -357,8 +356,8 @@ tampilkan_kartu_metrik([
     ("Jumlah klaster", str(K), "Klaster K-Means + TF-IDF", ikon_klaster),
     ("Topik spesifik terbanyak", nama(terbanyak_spesifik),
      f"{caption_topik} ulasan ({persen_topik:.1f}%)", ikon_topik),
-    ("Rata-rata kata/ulasan", f"{raw_ringkasan['jumlah_kata'].mean():.1f}",
-     "Seluruh ulasan hasil scraping", ikon_rata),
+    ("Rata-rata kata/ulasan", f"{RAW_MEAN_WORDS:.1f}",
+     "Rata-rata data scraping notebook", ikon_rata),
 ])
 
 st.html("""
@@ -497,7 +496,7 @@ with tab1:
         st.markdown(
             f"- Klaster **{nama(terbesar)}** memuat {ukuran[terbesar] / total * 100:.1f}% ulasan. "
             "Isinya campuran banyak keluhan pendek, jadi bukan satu topik yang spesifik.\n"
-            "- Topik spesifik (iklan, pengiriman, harga, akses/pembayaran) lebih kecil tetapi lebih mudah ditindaklanjuti.\n"
+            "- Topik iklan, pengiriman, dan akses/pembayaran lebih spesifik sehingga lebih mudah ditindaklanjuti.\n"
             "- Data bersumber dari sampel berstrata (500 ulasan per rating) pada periode 21 Nov - 10 Des 2026, "
             "jadi proporsi tidak mewakili seluruh pengguna Shopee.")
 
@@ -565,7 +564,7 @@ with tab3:
         ax.set_xticks(EVAL_KMEANS.index)
     plt.tight_layout()
     tampil(fig, "Evaluasi jumlah klaster K-Means", "Perbandingan inertia, silhouette, Davies-Bouldin, dan koherensi NPMI")
-    st.caption("Lingkaran hitam menandai K = 5 yang dipakai. Silhouette tertinggi ada di K = 10 (0,0422); K = 5 dipakai untuk interpretasi topik.")
+    st.caption("Lingkaran hitam menandai K = 5 yang dipakai. Silhouette tertinggi 0,0406 pada K = 3 dan K = 10; K = 5 dipilih untuk interpretasi topik.")
 
     st.subheader("Perbandingan koherensi LSA, NMF, dan LDA")
     fig, ax = plt.subplots(figsize=(9, 4))
@@ -578,11 +577,11 @@ with tab3:
     ax.legend(frameon=False)
     plt.tight_layout()
     tampil(fig, "Perbandingan koherensi LSA, NMF, dan LDA", "Koherensi topik untuk beberapa nilai K")
-    st.caption("NMF mencapai koherensi tertinggi pada K = 2 (0,1738), diikuti LSA pada K = 3 dan LDA pada K = 2.")
+    st.caption("NMF mencapai koherensi tertinggi pada K = 2 (0,1752), LSA pada K = 2 (0,1283), dan LDA pada K = 5 (0,1256).")
 
     with st.expander("Catatan kualitas klaster"):
         st.markdown(
-            "Silhouette tertinggi sekitar 0,042, artinya batas antar klaster tidak tegas. "
+            "Silhouette tertinggi 0,0406, artinya batas antar klaster tidak tegas. "
             "Ini lazim pada teks ulasan yang pendek dan beragam. Hasil sebaiknya dibaca sebagai "
             "pengelompokan tema keluhan, bukan pemisahan yang ketat.")
 
@@ -664,21 +663,21 @@ with tab5:
 
 # ---------------------------------------------------------------- TAB 6 (EDA)
 with tab6:
-    raw, prep = muat_eda()
+    prep = prep_ringkasan
     WR = {1: "#d73027", 2: "#fc8d59", 3: "#fee08b", 4: "#91cf60", 5: "#1a9850"}
 
     st.subheader("Exploratory Data Analysis")
-    rentang_eda = (raw["at"].max() - raw["at"].min()).days + 1
+    rentang_eda = (prep["at"].max() - prep["at"].min()).days + 1
     tampilkan_kartu_metrik([
-        ("Ulasan hasil scraping", f"{len(raw):,}", "Seluruh review hasil scraping", ikon_ulasan),
-        ("Rentang waktu", f"{rentang_eda} hari", "Periode pengambilan data", ikon_klaster),
-        ("Rata-rata kata", f"{raw['jumlah_kata'].mean():.1f}", "Kata per ulasan mentah", ikon_topik),
+        ("Ulasan hasil scraping", f"{RAW_TOTAL:,}", "Sampel notebook terbaru", ikon_ulasan),
+        ("Rentang waktu", f"{rentang_eda} hari", "Periode pada data preprocessing", ikon_klaster),
+        ("Rata-rata kata", f"{RAW_MEAN_WORDS:.1f}", "Rata-rata data scraping notebook", ikon_topik),
         ("Setelah preprocessing", f"{len(prep):,}", "Data siap untuk pemodelan", ikon_rata),
     ])
 
     a, b = st.columns(2)
     with a:
-        dist = raw["score"].value_counts().sort_index()
+        dist = pd.Series(RAW_RATING_COUNTS)
         fig, ax = plt.subplots(figsize=(6, 3.6))
         bars = ax.bar(dist.index.astype(str), dist.values, color=[WR[int(i)] for i in dist.index])
         for bar in bars:
@@ -689,33 +688,33 @@ with tab6:
         plt.tight_layout(); tampil(fig, "Distribusi rating (sampel berstrata)", "Jumlah ulasan untuk setiap rating")
         st.caption("Tiap rating sama banyak karena sampel berstrata, bukan distribusi alami Play Store.")
     with b:
-        harian = raw.groupby(raw["at"].dt.date).size()
+        harian = prep.dropna(subset=["at"]).groupby(prep.dropna(subset=["at"])["at"].dt.date).size()
         harian.index = pd.to_datetime(harian.index)
         fig, ax = plt.subplots(figsize=(6, 3.6))
         ax.bar(harian.index, harian.values, color="#4575b4", width=0.8)
         ax.set_ylabel("Jumlah ulasan")
         fig.autofmt_xdate()
-        plt.tight_layout(); tampil(fig, "Jumlah ulasan per hari", "Volume ulasan berdasarkan tanggal scraping")
+        plt.tight_layout(); tampil(fig, "Jumlah ulasan preprocessing per hari", "Tanggal ulasan pada dataset preprocessing terbaru")
 
     c, d = st.columns(2)
     with c:
         fig, ax = plt.subplots(figsize=(6, 3.6))
-        ax.hist(raw["jumlah_kata"].clip(upper=100), bins=40, color="#4575b4")
+        ax.hist(prep["jumlah_kata"].clip(upper=100), bins=40, color="#4575b4")
         ax.set_xlabel("Jumlah kata (dipotong di 100)"); ax.set_ylabel("Jumlah ulasan")
-        plt.tight_layout(); tampil(fig, "Distribusi jumlah kata per ulasan", "Panjang ulasan; nilai di atas 100 ditampilkan sebagai 100")
+        plt.tight_layout(); tampil(fig, "Distribusi jumlah kata setelah preprocessing", "Panjang teks pada dataset preprocessing; nilai di atas 100 ditampilkan sebagai 100")
     with d:
-        kotak = [raw.loc[raw["score"] == r, "jumlah_kata"] for r in [1, 2, 3, 4, 5]]
+        kotak = [prep.loc[prep["score"] == r, "jumlah_kata"] for r in [1, 2, 3, 4, 5]]
         fig, ax = plt.subplots(figsize=(6, 3.6))
         bp = ax.boxplot(kotak, patch_artist=True, showfliers=False)
         ax.set_xticklabels(["1", "2", "3", "4", "5"])
         for patch, r in zip(bp["boxes"], [1, 2, 3, 4, 5]):
             patch.set_facecolor(WR[r])
         ax.set_xlabel("Rating"); ax.set_ylabel("Jumlah kata")
-        plt.tight_layout(); tampil(fig, "Panjang ulasan per rating", "Sebaran jumlah kata untuk masing-masing rating")
+        plt.tight_layout(); tampil(fig, "Panjang ulasan preprocessing per rating", "Sebaran jumlah kata pada data preprocessing")
 
     f, g = st.columns(2)
     with f:
-        kosong = (raw.isnull().sum() / max(len(raw), 1) * 100).round(2)
+        kosong = (prep.isnull().sum() / max(len(prep), 1) * 100).round(2)
         kosong = kosong[kosong > 0].sort_values()
         if len(kosong):
             fig, ax = plt.subplots(figsize=(6, 2.6))
@@ -727,33 +726,30 @@ with tab6:
         else:
             st.info("Tidak ada nilai kosong.")
     with g:
-        teks = raw["content"].astype(str).str.lower().str.strip()
+        teks = prep["content"].fillna("").astype(str).str.lower().str.strip()
         ringkas = pd.DataFrame({
-            "Temuan": ["Duplikat reviewId", "Duplikat isi ulasan", "Ulasan 1 kata", "Ulasan < 3 kata"],
-            "Jumlah": [int(raw["reviewId"].duplicated().sum()), int(teks.duplicated().sum()),
-                       int((raw["jumlah_kata"] <= 1).sum()), int((raw["jumlah_kata"] < 3).sum())]})
-        ringkas["Persen"] = (ringkas["Jumlah"] / max(len(raw), 1) * 100).round(2)
-        st.markdown("**Kualitas data**")
+            "Temuan": ["Duplikat reviewId", "Duplikat isi ulasan", "Token < 2", "Teks stem kosong"],
+            "Jumlah": [int(prep["reviewId"].duplicated().sum()), int(teks.duplicated().sum()),
+                       int((prep["jumlah_token"] < 2).sum()), int(prep["teks_stem"].isna().sum())]})
+        ringkas["Persen"] = (ringkas["Jumlah"] / max(len(prep), 1) * 100).round(2)
+        st.markdown("**Kualitas data setelah preprocessing**")
         st.dataframe(ringkas, hide_index=True)
 
     st.subheader("Hasil preprocessing")
     h, i_ = st.columns(2)
     with h:
-        cukup_panjang = raw.loc[raw["jumlah_kata_bersih"] >= 3].copy()
-        setelah_pendek = len(cukup_panjang)
-        setelah_duplikat = len(cukup_panjang.drop_duplicates(subset="teks_bersih"))
         funnel = pd.DataFrame({
             "tahap": ["Data awal (hasil scraping)", "Setelah hapus ulasan < 3 kata",
                       "Setelah hapus duplikat", "Setelah filter akhir (>= 2 token)"],
-            "jumlah": [len(raw), setelah_pendek, setelah_duplikat, len(prep)]})
+            "jumlah": FUNNEL_COUNTS})
         fig, ax = plt.subplots(figsize=(6, 3.4))
         ax.barh(funnel["tahap"][::-1], funnel["jumlah"][::-1], color="#4575b4")
         for j, v in enumerate(funnel["jumlah"][::-1]):
-            ax.text(v + max(len(raw) * 0.006, 1), j, str(v), va="center")
-        ax.set_xlim(0, len(raw) * 1.12)
+            ax.text(v + max(RAW_TOTAL * 0.006, 1), j, str(v), va="center")
+        ax.set_xlim(0, RAW_TOTAL * 1.12)
         plt.tight_layout(); tampil(fig, "Jumlah ulasan pada tiap tahap", "Perubahan jumlah data dari scraping ke hasil preprocessing")
     with i_:
-        sebelum = raw["score"].value_counts().sort_index()
+        sebelum = pd.Series(RAW_RATING_COUNTS)
         sesudah = prep["score"].value_counts().sort_index()
         x = np.arange(len(sebelum)); w = 0.38
         fig, ax = plt.subplots(figsize=(6, 3.4))
@@ -764,6 +760,11 @@ with tab6:
         ax.set_xlabel("Rating")
         ax.legend(frameon=False)
         plt.tight_layout(); tampil(fig, "Per rating: sebelum vs sesudah", "Jumlah ulasan pada setiap rating")
+
+    st.markdown("**Statistik token setelah preprocessing**")
+    statistik_token = prep.groupby("score")["jumlah_token"].agg(["mean", "median", "min", "max"]).round(1)
+    statistik_token.columns = ["Rata-rata", "Median", "Minimum", "Maksimum"]
+    st.dataframe(statistik_token, width="stretch")
 
     from collections import Counter
     def top_kata(seri, n=12):
